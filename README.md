@@ -9,19 +9,6 @@
 
 # ⚡ Matchengine Raft
 
-> [!WARNING]
-> **Educational and technical discussion use only — not for production use.**
->
-> This project is provided **strictly for education and technical discussion/debate**. It is **not
-> intended for production use at all**, including real-money trading, asset custody, exchange
-> operations, or any regulated financial service. The code, architecture, security model, risk
-> controls and operational tooling are experimental reference material and have not been audited,
-> hardened, or certified for production deployment. Do not deploy this project with real funds,
-> real user data, or in any production environment. **Any use for illegal financial activities is
-> strictly forbidden**, including fraud, money laundering, terrorist financing, illegal
-> fundraising, unlicensed financial services, market manipulation, or facilitating any criminal
-> offense.
-
 <p align="center">
   <img src="./match_engine/MatchEngineRaft.png" alt="Matchengine Raft logo" width="380">
 </p>
@@ -38,30 +25,44 @@
 [![Delivery wire/snapshot v1](https://img.shields.io/badge/delivery%20wire%2Fsnapshot-v1-blue.svg)](./delivery_ledger/README.md)
 [![WAL fsync: configurable](https://img.shields.io/badge/WAL%20fsync-configurable-blue.svg)](./docs/STORAGE.md)
 
-**One deterministic, Raft-replicated matching core for spot, USDT-margined perpetuals,
-European options and inverse COIN-M delivery futures.**
+**A deterministic, Raft-replicated matching and clearing core for research, education and
+licensed-institution technology evaluation.**
 
 <sub>[中文 README](./README_CN.md)</sub>
 
-Matchengine Raft is a **cloud-native exchange stack**: every service is designed to run on
-Kubernetes, and the same production-shaped stack runs on a laptop through OrbStack. Each product
-has its own Raft ledger, order lifecycle and risk model, while all four share the same matching
-engine, market-data plane, order-entry BFF, React trading terminal and control plane.
+Matchengine Raft is a **general-purpose matching, ledger and clearing infrastructure project**
+written in Rust. It provides a deterministic price-time matching engine, replicated ledgers and
+clearing workflows, market-data transport and Kubernetes-native operations for technical
+experimentation. It is **not a turnkey exchange, brokerage, clearing agency, custodian, payment
+service, or virtual-currency trading solution**.
 
-**Status:** Spot, Perpetual V1, Options V1 and **Delivery futures V1** are implemented end to end
-and exercised in the OrbStack lab. Delivery futures include the separate
-[`delivery_ledger/`](./delivery_ledger/README.md) Raft ledger and workers (wire **v1** / snapshot
-**v1**, `MRDLVSNAP`), `Product::Delivery` with native `/delivery/v1` reads in
-[`order_system/`](./order_system/README.md), the Delivery workspace in
-[`trading_terminal/`](./trading_terminal/README.md), `DeliveryLedgerService` in the control plane
-with an opt-in quarterly listing/rollover planner, delivery `LiveContract` /
-`MarketDataRegistration` projections, `backup --kind delivery-ledger`, and BTC/ETH current + next
-quarter contracts in the quickstart lab. `/dapi/v1` compatibility, SMA-basis mark refinement and
-production hardening remain planned. The V1 architecture,
-decisions D1–D16 and remaining work are in
-[`docs/delivery/README.md`](./docs/delivery/README.md) and
-[`docs/delivery/DELIVERY_FUTURES_DESIGN.md`](./docs/delivery/DELIVERY_FUTURES_DESIGN.md).
-Production-hardening items are tracked in [`TODO.md`](./TODO.md).
+<a name="scope-and-compliance"></a>
+## ⚖️ Scope and compliance
+
+Matchengine Raft is intended for lawful research, education, technical discussion, benchmarking and
+technology evaluation by licensed institutions. Intended scenarios include broker/dealer and
+futures-company order-routing or back-office prototypes, clearing and settlement technology
+evaluation by licensed venues and clearing participants, university teaching and reproducible
+research, and performance, fault-injection, durability and recovery benchmarking in isolated labs.
+It does not provide, market or endorse virtual-currency trading, custody, payment or other
+unlicensed financial services. **Use for illegal financial activities is strictly prohibited**,
+including unlicensed securities, futures, options, FX, commodity or virtual-currency trading,
+fraud, money laundering, terrorist financing, illegal fundraising, gambling, market manipulation,
+sanctions evasion or facilitating any criminal offense.
+
+See [`COMPLIANCE.md`](./COMPLIANCE.md), [`USAGE_POLICY.md`](./USAGE_POLICY.md),
+[`ETHICS.md`](./ETHICS.md), [`DISCLAIMER`](./DISCLAIMER) and [`SECURITY.md`](./SECURITY.md).
+
+Current reference modules cover spot-style asset ledgers, continuous-forward margin, European
+options and dated delivery contracts. They are experimental lab/reference implementations. Some
+existing lab manifests use crypto-style symbols as technical fixtures; these are **not**
+endorsements or support for virtual-currency trading and are scheduled to be replaced with
+neutral/traditional-finance fixtures. The delivery reference ledger
+([`delivery_ledger/`](./delivery_ledger/README.md), wire **v1** / snapshot **v1**, `MRDLVSNAP`)
+also exists as a technical clearing/ledger example. See
+[`docs/delivery/README.md`](./docs/delivery/README.md),
+[`docs/delivery/DELIVERY_FUTURES_DESIGN.md`](./docs/delivery/DELIVERY_FUTURES_DESIGN.md) and
+[`TODO.md`](./TODO.md) for current design and hardening status.
 
 **This page:** ☁️ [Cloud-native](#cloud-native-by-design) · 🚚 [Delivery futures](#delivery-futures) ·
 📈 [Options](#options-service) · ♾️ [Perpetual](#perpetual-service) · 💱 [Spot](#spot-service) ·
@@ -693,16 +694,17 @@ BFF, market data and terminal, and the simulators keep the books moving.
 `./scripts/quickstart-orbstack.sh` deploys one compact, production-shaped stack into the
 `match-quickstart` namespace:
 
-- one spot market (GBP/USD), one perpetual (BTC/USDT), BTC/USD and ETH/USD delivery futures
-  (current + next quarter) and a live QQQ/USD options chain whose daily expiry dates are
-  materialized by the control plane;
+- two spot markets (GBP/USD and SPYI/USD), one perpetual (BTC/USDT), BTC/USD and ETH/USD
+  delivery futures (current + next quarter) and a live QQQ/USD options chain whose daily expiry
+  dates are materialized by the control plane;
 - one-voter spot, perpetual, delivery (one cell per coin) and options ledgers, with three small
   voters per engine shard;
 - one NATS-fed market-data service, one order BFF and one terminal, published on loopback ports
   8080/8099/18081 by the ingress-nginx controller plus a managed Docker front door;
 - a live external perp mark (Binance + Bybit + Gate), delivery mark (Binance spot index; live
-  fetch failures stay unhealthy and never publish `mockIndex`) and QQQ/USD index (Yahoo with a
-  CNBC fallback), plus perp funding/liquidation workers and per-cell delivery worker supervisors;
+  fetch failures stay unhealthy and never publish `mockIndex`), QQQ/USD index (Yahoo with a CNBC
+  fallback) and SPYI/USD mark (Yahoo, CNBC and Nasdaq; `spyiusd@markPrice@1s`), plus perp
+  funding/liquidation workers and per-cell delivery worker supervisors;
 - a single-node TDengine history store so the terminal can load historical bars;
 - the manager and operator console, scoped to that namespace, with links to every embedded ledger
   Web UI.
@@ -734,8 +736,10 @@ HTTP/1.1 keep-alive upstream connections to ingress-nginx. No port-forward shell
 Users 0–9 and dedicated simulator accounts 9001–9003 are funded on the spot ledger with GBP, USD,
 USDT, BTC and ETH. Users 1–4 are reserved for manual traders; user 1 is the clean terminal demo
 default, while user 2 is boosted for deep manual/options testing (100,000,000 USD and USDT,
-10,000,000 GBP, 1,000 BTC and 10,000 ETH). External `liquidity-rs` bots use 9001
-(spot/perp/delivery makers), 9002 (trade simulator) and 9003 (options maker). Use the terminal **Wallet**
+10,000,000 GBP, 1,000 BTC and 10,000 ETH). The SPYI/USD market maker uses account 1000, funded with
+1,000,000,000 USD/USDT, 100,000,000 GBP/SPYI, 10,000 BTC and 100,000 ETH. External `liquidity-rs`
+bots use 9001 (spot/perp/delivery makers), 9002 (trade simulator) and 9003 (options maker), while
+the SPYI/USD maker and simulator use 1000. Use the terminal **Wallet**
 to bridge USDT to perpetual, BTC/ETH to delivery and USD to options. The Delivery page at
 `/?view=delivery` shows the date-qualified BTC/ETH current and next quarter contracts, while the
 options chain shows marks, IV, Greeks and stress margin across its live expiry dates.

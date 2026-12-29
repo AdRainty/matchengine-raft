@@ -10,7 +10,13 @@ import { formatContractDate, formatLocalDateTime } from "../lib/time";
 import { midDecimalStrings, subtractDecimalStrings } from "../lib/decimal";
 import { listedOptionTarget } from "../lib/optionLifecycle";
 import { feedSymbolForTarget, orderDeliverySymbols } from "../lib/catalog";
+import {
+  marketHoursLabel,
+  marketStatusLabel,
+  marketStatusTone,
+} from "../lib/marketHours";
 import { displayForInfo, displayForTarget, formatSymbolPrice, mergeDisplay } from "../lib/symbolFormat";
+import { parseUserIdInput, sanitizeUserIdInput } from "../lib/userIdInput";
 import type { DeskTarget } from "../lib/types";
 
 export type TerminalView = "spot" | "perp" | "delivery" | "options" | "wallet";
@@ -45,9 +51,16 @@ export function Header({
     clear,
   } = useNotifications();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [userDraft, setUserDraft] = useState(() => String(userId));
   const notificationBellRef = useRef<HTMLButtonElement | null>(null);
   const notificationPanelRef = useRef<HTMLElement | null>(null);
   const notificationWasOpen = useRef(false);
+
+  // Keep the header field in sync with external changes (storage events from
+  // another tab) without overwriting an in-progress edit on each keystroke.
+  useEffect(() => {
+    setUserDraft(String(userId));
+  }, [userId]);
   const notificationAccount = notificationAccountForView(view);
   const notificationScope: NotificationScope = {
     userId,
@@ -178,6 +191,11 @@ export function Header({
       if (deliverySymbols[0]) setSymbol(deliverySymbols[0].symbol);
     }
     onView(next);
+  };
+  const commitUserDraft = () => {
+    const next = parseUserIdInput(userDraft, userId);
+    setUserDraft(String(next));
+    if (next !== userId) onUserId(next);
   };
 
   return (
@@ -352,19 +370,50 @@ export function Header({
         </div>
       )}
       <div className="header-chips">
-        <label className="header-user" title="Trading user id">
+        <label
+          className="header-user"
+          title="Trading user id — press Enter or leave the field to switch"
+        >
           <span>user</span>
           <input
-            type="number"
-            min={0}
-            value={Number.isNaN(userId) ? 0 : userId}
-            onChange={(event) =>
-              onUserId(Math.max(0, Math.floor(Number(event.target.value) || 0)))
-            }
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={20}
+            aria-label="Trading user id"
+            value={userDraft}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const next = sanitizeUserIdInput(raw);
+              if (next !== raw) event.currentTarget.value = next;
+              setUserDraft(next);
+            }}
+            onBlur={commitUserDraft}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setUserDraft(String(userId));
+              }
+            }}
           />
         </label>
         {!isWallet && !isOptions ? (
           <>
+            {activeTarget?.marketHours ? (
+              <span
+                className={`chip ${marketStatusTone(activeTarget.marketHours)}`}
+                title={`${marketStatusLabel(activeTarget.marketHours)} · ${marketHoursLabel(activeTarget.marketHours)}`}
+              >
+                <span className={`dot ${marketStatusTone(activeTarget.marketHours)}`} />
+                {marketStatusLabel(activeTarget.marketHours).toLowerCase()}
+              </span>
+            ) : null}
             <span className={`chip ${connTone}`}>
               <span className={`dot ${connTone}`} />
               {connLabel}

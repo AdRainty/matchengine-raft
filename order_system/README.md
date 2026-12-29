@@ -355,16 +355,23 @@ errors (`delivery_contract_not_trading`, `delivery_mark_stale`, `delivery_mark_u
 same contract-status gate before quoting or creating an intent (`400 options_contract_not_trading`,
 reduce-only only while the ledger accepts reduction). Native `/options/v1/chain` rows carry
 per-contract `status`/`tradingStatus`, terms and precision plus page `revision`/`updatedSince`, an
-`ETag` header and `If-None-Match` → `304`. The BFF publishes `phase`/`chainRevision`/`group` on the
+`ETag` header and `If-None-Match` → `304`. The BFF publishes `phase`/`chainRevision`/`group`/`marketHours` on the
 three Binance-style `exchangeInfo` documents (and `/api/v1/backends`); the
-terminal refreshes that catalog on tab visibility or after a `target_closed` rejection (no
-dedicated target-phase endpoint), re-seeds the chain only when the family revision or structure
+terminal refreshes that catalog on tab visibility, at the next market-hours open/close boundary,
+or after a `target_closed` rejection (no dedicated target-phase endpoint), re-seeds the chain only when the family revision or structure
 changes, and blocks new risk on a close-only/settling group; `feed_pending` remains orderable,
 matching the BFF risk-phase gate. For a ledger-enforced spot target, the BFF overlays the
 replicated ledger close-only gate read over `GetTargetStatus` (500 ms cache): closed →
 `close_only`, unreadable → `unavailable`, otherwise the configured phase; `/api/v1/backends`,
 `/demo/api/state` and `/api/v3/exchangeInfo` (`status: BREAK`) all agree, and the terminal disables
-new spot risk with a banner and humanized `target_closed` error. The same projection adds
+new spot risk with a banner and humanized `target_closed` error. Optional per-target `marketHours`
+(rendered from `TradingSymbol.spec.marketHours`) overlays a regular-session calendar for ETFs such
+as SPYI/USD: when closed, `/api/v1/backends` and exchangeInfo report `phase: closed` and
+`tradingStatus: CLOSED`, the BFF rejects new place/batch/amend/preview calls with `target_closed`
+before reserving holds, cancels remain allowed, and every catalog surface carries the calendar plus
+`nextOpenTs`/`nextCloseTs`. Startup and hot reload validate the calendar; the engine fingerprint
+ignores it so holiday edits do not reconfigure the engine. The calendar math and its unit tests
+live in `src/market_hours.rs`. The same projection adds
 `optionsExpiryTs`, `optionsStrike` and `optionsRight`, so `GET /eapi/v1/*` can resolve a contract
 symbol to its target from the catalog with no ledger read. A legacy target without those three
 fields keeps the per-backend contract fallback.
@@ -506,7 +513,12 @@ deadline expires; there is no client polling loop against a new ledger. Older le
 return `Unimplemented` fall back to the previous adaptive polling (`GetOrder`/`GetOrders`,
 250 µs→1 ms through the bind window, then 2/5/10 ms). The ledger event ingestor must be running
 because it applies ordered fills and terminal cancel events, and the ledger `dispatcher` drains
-a committed intent if the BFF dies.
+a committed intent if the BFF dies. When a dispatched amend has not been confirmed by an ordered
+event, the dispatcher reconciles the live engine order and completes or retries the amend, and a
+cancel against a stuck pending amend resolves the live engine order directly instead of waiting
+forever. Ledger-backed open-order reads suppress rows whose ledger intent is terminal or missing;
+an unbound resting engine order can still be cancelled by engine sequence after an owner check,
+which provides a supported cleanup path for orphan orders left by earlier state.
 
 `POST /api/v1/orders/batch` supports spot, perpetual and delivery targets: it validates the
 same-target tickets (max 64, unique `client_order_id`), reserves every intent in one ledger
@@ -576,9 +588,9 @@ depend on a Binance client. The demo is unsigned (`X-MBX-APIKEY`, `timestamp`, `
 | POST | `/api/v3/order` | `symbol`, `side`, `type`, `quantity`/`quoteOrderQty`, `price`, `stopPrice`, `timeInForce`, `goodTillDate`, `icebergQty`, `newClientOrderId`, `newOrderRespType` (`ACK`/`RESULT`/`FULL`), `waitMs` (0..=2000), `userId`. Supports `LIMIT`, `MARKET`, `STOP_LOSS`, `STOP_LOSS_LIMIT` and `LIMIT_MAKER`; `TAKE_PROFIT*` is rejected. |
 | POST | `/api/v3/order/cancelReplace` | Atomic cancel-then-place (`STOP_ON_FAILURE`/`ALLOW_FAILURE`), resolving the old order by `cancelOrderId` or `origClientOrderId`; returns the replacement order or `409` before placement when `STOP_ON_FAILURE` cannot cancel. |
 | POST/DELETE/GET | `/fapi/v1/order` | Perp equivalent of the order routes with the same response types, lifecycle, `waitMs` cap and `origClientOrderId` lookup. |
-| DELETE | `/api/v3/order` | `symbol` plus `orderId` or `origClientOrderId`. |
+| DELETE | `/api/v3/order` | `symbol` plus `orderId` or `origClientOrderId`. A ledger-unbound resting engine order found by `orderId` is cancelled directly after owner verification. |
 | GET | `/api/v3/order` | `symbol` plus `orderId` or `origClientOrderId`. |
-| GET | `/api/v3/openOrders` | Optional `symbol`; all spot targets otherwise. User-scoped rows include additive `desk` (`order`, `economics`, `leverage`, `parked`) and `X-Desk-State-Version`; does not read the full state/book. |
+| GET | `/api/v3/openOrders` | Optional `symbol`; all spot targets otherwise. User-scoped rows include additive `desk` (`order`, `economics`, `leverage`, `parked`) and `X-Desk-State-Version`; does not read the full state/book. Ledger-backed targets omit terminal intents and unbound engine rows. |
 | DELETE | `/api/v3/openOrders` | Required `symbol`; cancels every open order for `userId` on that symbol (paged past 200) and returns `{symbol,cancelled,pending,errors}` per-order outcomes. Optional `side` narrows the cancel. |
 | GET | `/api/v3/account` | Ledger balances for `userId`; optional `symbol`. |
 | GET | `/api/v1/perp/account` | User-scoped perp/delivery account, positions, mark/risk, conditionals, transfers and ledger `seq`. |

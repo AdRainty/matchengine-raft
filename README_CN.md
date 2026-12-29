@@ -9,15 +9,6 @@
 
 # ⚡ Matchengine Raft
 
-> [!WARNING]
-> **仅用于教育与技术讨论/辩论——完全不适合生产使用。**
->
-> 本项目**仅用于教育以及技术讨论和辩论**，**完全不适合任何生产环境使用**，包括但不限于真实资金
-> 交易、资产托管、交易所运营或任何受监管的金融服务。代码、架构、安全模型、风控机制与运维工具均为
-> 实验性参考资料，未经过生产级审计、加固或认证。请勿将本项目用于真实资金、真实用户数据或任何生产
-> 环境。**严禁将本项目用于任何非法金融活动**，包括但不限于欺诈、洗钱、恐怖融资、非法集资、无牌或
-> 未经许可的金融服务、市场操纵或协助任何违法犯罪行为。
-
 <p align="center">
   <img src="./match_engine/MatchEngineRaft.png" alt="Matchengine Raft logo" width="380">
 </p>
@@ -34,24 +25,34 @@
 [![交割 wire/snapshot v1](https://img.shields.io/badge/%E4%BA%A4%E5%89%B2%20wire%2Fsnapshot-v1-blue.svg)](./delivery_ledger/README.md)
 [![WAL fsync: 可配置](https://img.shields.io/badge/WAL%20fsync-%E5%8F%AF%E9%85%8D%E7%BD%AE-blue.svg)](./docs/zh-CN/STORAGE.md)
 
-**一套确定性、Raft 复制的撮合核心，同时支撑现货、USDT 本位永续、欧式期权和反向 COIN-M 交割合约。**
+**一套用于研究、教育、技术讨论以及持牌机构技术评估的确定性、Raft 复制撮合与清算内核。**
 
 <sub>[English README](./README.md)</sub>
 
-Matchengine Raft 是一套**云原生（cloud-native）交易所技术栈**：所有服务按 Kubernetes 原生方式
-设计，同一套接近生产形态的栈既能在 OrbStack 笔记本上运行，也能部署到生产 Kubernetes 集群。四套
-产品各自拥有独立的 Raft 账本、订单生命周期和风险模型，同时共用同一套撮合引擎、行情链路、
-下单 BFF、React 交易终端和控制平面。
+Matchengine Raft 是一个用 Rust 编写的**通用撮合、账本与清算基础设施项目**，为技术实验提供确定性
+价格—时间撮合引擎、复制账本与清算流程、行情传输和 Kubernetes 原生运维能力。它**不是**开箱即用的
+交易所、券商、清算机构、托管机构、支付服务或虚拟货币交易解决方案。
 
-**状态：** 现货、永续 V1、期权 V1 和**交割合约 V1**已端到端实现，并在 OrbStack 实验室验证。
-交割合约包含独立的 [`delivery_ledger/`](./delivery_ledger/README.md) Raft 账本与 workers（wire
-**v1** / snapshot **v1**，`MRDLVSNAP`）、[`order_system/`](./order_system/README.md) 的
-`Product::Delivery` 与原生 `/delivery/v1` 读接口、[`trading_terminal/`](./trading_terminal/README.md)
-的 Delivery 工作区、控制平面的 `DeliveryLedgerService`（可选自动季度挂牌/移仓规划器、交割
-`LiveContract`/`MarketDataRegistration` 投影与 `backup --kind delivery-ledger`），以及 quickstart
-实验室中的 BTC/ETH 当季 + 次季合约。`/dapi/v1` 兼容、SMA basis mark 细化和生产加固仍在规划中。V1
-架构、决策 D1–D16 和剩余工作见 [`docs/delivery/README.md`](./docs/delivery/README.md) 与
-[`docs/delivery/DELIVERY_FUTURES_DESIGN.md`](./docs/delivery/DELIVERY_FUTURES_DESIGN.md)。生产加固事项见
+<a name="scope-and-compliance"></a>
+## ⚖️ 项目定位与合规
+
+Matchengine Raft 仅用于合法研究、教育、技术讨论、性能评测以及持牌机构的技术评估。适用场景包括
+券商/期货公司的订单路由或后台原型、持牌交易场所与清算参与机构对清算结算技术的评估、高校教学与
+可复现研究，以及在隔离实验室中开展性能、故障注入、持久化与恢复测试。本项目不提供、不推广且不
+背书虚拟货币交易、托管、支付或其他无牌金融服务。**严禁将本项目用于任何非法金融活动**，包括但不
+限于未经许可的证券、期货、期权、外汇、大宗商品或虚拟货币交易、欺诈、洗钱、恐怖融资、非法集资、
+赌博、市场操纵、规避制裁或协助任何违法犯罪行为。
+
+详见 [`COMPLIANCE.md`](./COMPLIANCE.md)、[`USAGE_POLICY.md`](./USAGE_POLICY.md)、
+[`ETHICS.md`](./ETHICS.md)、[`DISCLAIMER`](./DISCLAIMER) 和 [`SECURITY.md`](./SECURITY.md)。
+
+当前参考模块包括现货式资产账本、连续远期保证金、欧式期权和有到期日的交割合约，均为实验性实验室/
+参考实现。部分现有实验室配置仍使用加密风格符号作为技术夹具；这些符号**不构成**对虚拟货币交易的
+支持或背书，并将按计划替换为中性的传统金融示例。交割参考账本
+（[`delivery_ledger/`](./delivery_ledger/README.md)，wire **v1** / snapshot **v1**，`MRDLVSNAP`）
+作为技术性清算/账本示例保留。当前设计与加固状态见
+[`docs/delivery/README.md`](./docs/delivery/README.md)、
+[`docs/delivery/DELIVERY_FUTURES_DESIGN.md`](./docs/delivery/DELIVERY_FUTURES_DESIGN.md) 和
 [`TODO.md`](./TODO.md)。
 
 **本页导航：** ☁️ [云原生设计](#云原生设计) · 🚚 [交割合约](#交割合约) ·
@@ -604,14 +605,14 @@ BFF 和 clearing worker 使用 gRPC；`MATCHENGINE_HTTP_WRITES=0` 可在客户�
 
 `./scripts/quickstart-orbstack.sh` 在 `match-quickstart` 命名空间部署一套紧凑的、接近生产形态的栈：
 
-- 一个现货市场（GBP/USD）、一个永续（BTC/USDT）、BTC/USD 与 ETH/USD 交割合约（当季 + 次季）以及
+- 两个现货市场（GBP/USD 与 SPYI/USD）、一个永续（BTC/USDT）、BTC/USD 与 ETH/USD 交割合约（当季 + 次季）以及
   一条实时 QQQ/USD 期权链，其每日到期日期由控制平面自动物化；
 - 现货、永续、交割（每个抵押币一个 cell）和期权各一个投票者的账本，每个引擎 shard 三个小投票者；
 - 一个 NATS 行情服务、一个下单 BFF 和一个交易终端，通过 ingress-nginx 控制器与受管 Docker 前门
   发布到本机回环端口 8080/8099/18081；
-- 实时外部永续 mark（Binance + Bybit + Gate）、交割 mark（Binance 现货指数，实时失败保持不健康且不发布 `mockIndex`）
-  和 QQQ/USD 指数（Yahoo，CNBC 兜底），以及永续 funding/liquidation worker 和按 cell 管理的交割
-  worker supervisor；
+- 实时外部永续 mark（Binance + Bybit + Gate）、交割 mark（Binance 现货指数，实时失败保持不健康且不发布 `mockIndex`）、
+  QQQ/USD 指数（Yahoo，CNBC 兜底）和 SPYI/USD mark（Yahoo、CNBC、Nasdaq；`spyiusd@markPrice@1s`），以及
+  永续 funding/liquidation worker 和按 cell 管理的交割 worker supervisor；
 - 单节点 TDengine 历史行情存储，终端可以加载历史 K 线；
 - 只管理该命名空间的 manager/operator 控制平面，并链接到每个内嵌账本 Web UI。
 
@@ -639,8 +640,10 @@ BFF 和 clearing worker 使用 gRPC；`MATCHENGINE_HTTP_WRITES=0` 可在客户�
 
 用户 0–9 和专用模拟器账户 9001–9003 已在现货账本入金 GBP、USD、USDT、BTC 和 ETH。用户 1–4
 保留给手动交易者；用户 1 是终端默认的干净 demo 账户，用户 2 则配置了更高余额用于深度手动/
-期权测试（100,000,000 USD 和 USDT、10,000,000 GBP、1,000 BTC、10,000 ETH）。外部
-`liquidity-rs` 机器人使用 9001（现货/永续/交割做市）、9002（成交流水模拟器）和 9003（期权做市）。
+期权测试（100,000,000 USD 和 USDT、10,000,000 GBP、1,000 BTC、10,000 ETH）。SPYI/USD 做市账户
+使用 1000，已入金 1,000,000,000 USD/USDT、100,000,000 GBP/SPYI、10,000 BTC 和 100,000 ETH。外部
+`liquidity-rs` 机器人使用 9001（现货/永续/交割做市）、9002（成交流水模拟器）和 9003（期权做市），
+SPYI/USD 做市与模拟器使用 1000。
 在终端 **Wallet** 把 USDT
 转到永续、BTC/ETH 转到交割、USD 转到期权。`/?view=delivery` 的交割页面显示带到期日的 BTC/ETH
 当季与次季合约；期权链在实时到期日期上显示 mark、IV、Greeks 和压力保证金。

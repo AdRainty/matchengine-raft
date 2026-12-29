@@ -11,7 +11,7 @@
 // addresses and routing metadata are not intended for users.
 
 import { fetchJSON } from "./desk";
-import type { DeskBackends, DeskTarget, MdInfo, SymbolConfig, SymbolInfo } from "./types";
+import type { DeskBackends, DeskTarget, MarketHours, MdInfo, SymbolConfig, SymbolInfo } from "./types";
 
 // The discovery document is static catalog data but the BFF may still resolve
 // option contracts on a cold start, so give it more room than a desk poll.
@@ -27,6 +27,7 @@ interface ExchangeSymbol {
   phase?: string;
   chainRevision?: number;
   group?: string;
+  marketHours?: MarketHours;
   marketData?: boolean;
   marketDataSymbol?: string;
   ledger?: boolean;
@@ -453,8 +454,11 @@ export function symbolFromExchange(
       (product === "delivery" ? target.delivery_multiplier ?? undefined : undefined),
     phase: target.phase,
     chainRevision: target.chain_revision,
+    ...(raw.marketHours ?? target.marketHours
+      ? { marketHours: raw.marketHours ?? target.marketHours }
+      : {}),
     product,
-    tradingStatus: target.tradingStatus,
+    tradingStatus: raw.tradingStatus ?? target.tradingStatus,
     lastTradeTs:
       product === "delivery"
         ? target.delivery_last_trade_ts ?? target.lastTradeTs ?? undefined
@@ -507,6 +511,7 @@ export function infoFromTargets(targets: DeskTarget[]): MdInfo {
       side: target.options_right ?? undefined,
       phase: target.phase,
       chainRevision: target.chain_revision,
+      ...(target.marketHours ? { marketHours: target.marketHours } : {}),
       product:
         target.product === "spot" ||
         target.product === "perpetual" ||
@@ -536,6 +541,8 @@ export function spotTarget(symbol: ExchangeSymbol): DeskTarget {
     label: symbol.label?.trim() || symbol.symbol,
     product: "spot",
     phase: phaseFor(symbol),
+    ...(symbol.tradingStatus ? { tradingStatus: symbol.tradingStatus } : {}),
+    ...(symbol.marketHours ? { marketHours: symbol.marketHours } : {}),
     chain_revision: symbol.chainRevision ?? 0,
     group: symbol.group ?? "",
     market_data: symbol.marketData ?? true,
@@ -561,6 +568,8 @@ export function perpTarget(symbol: ExchangeSymbol): DeskTarget {
     label: symbol.label?.trim() || symbol.symbol,
     product: "perpetual",
     phase: phaseFor(symbol),
+    ...(symbol.tradingStatus ? { tradingStatus: symbol.tradingStatus } : {}),
+    ...(symbol.marketHours ? { marketHours: symbol.marketHours } : {}),
     chain_revision: symbol.chainRevision ?? 0,
     group: symbol.group ?? "",
     market_data: symbol.marketData ?? true,

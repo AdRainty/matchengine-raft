@@ -220,6 +220,16 @@ pub struct TradingSymbol {
     pub status: TradingSymbolStatus,
 }
 
+impl TradingSymbolSpec {
+    /// Engine-visible configuration only; market hours are enforced upstream
+    /// by the order system.
+    pub fn engine_config(&self) -> Self {
+        let mut spec = self.clone();
+        spec.market_hours = None;
+        spec
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TradingSymbolSpec {
@@ -239,6 +249,61 @@ pub struct TradingSymbolSpec {
     pub owner: String,
     #[serde(default = "default_generation")]
     pub generation: u32,
+    /// Optional exchange calendar and regular-session hours. Equity/ETF spot
+    /// symbols use this to close outside market hours; the order system owns
+    /// the admission gate and the engine never reads a clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market_hours: Option<MarketHoursSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketHoursSpec {
+    /// Session timezone. `UTC`/`Etc/UTC` and `America/New_York`/`US/Eastern`
+    /// are supported.
+    #[serde(default = "default_market_timezone")]
+    pub timezone: String,
+    /// Trading weekdays (`Mon`..`Sun`).
+    #[serde(default = "default_market_weekdays")]
+    pub weekdays: Vec<String>,
+    /// Regular-session open in local time (`HH:MM`).
+    #[serde(default = "default_market_open_time")]
+    pub open_time: String,
+    /// Regular-session close in local time (`HH:MM`; `24:00` allowed).
+    #[serde(default = "default_market_close_time")]
+    pub close_time: String,
+    /// Full-day market holidays as local `YYYY-MM-DD` dates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holidays: Vec<String>,
+    /// Early-close dates as local `YYYY-MM-DD` plus the local close time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub early_closes: Vec<MarketEarlyClose>,
+}
+
+fn default_market_timezone() -> String {
+    "UTC".to_string()
+}
+
+fn default_market_weekdays() -> Vec<String> {
+    ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+fn default_market_open_time() -> String {
+    "09:30".to_string()
+}
+
+fn default_market_close_time() -> String {
+    "16:00".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketEarlyClose {
+    pub date: String,
+    pub close_time: String,
 }
 
 fn default_generation() -> u32 {
@@ -1054,7 +1119,8 @@ pub struct MarketDataServiceSpec {
     /// Optional TDengine historical bar tier, rendered into the service args.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<MarketDataHistory>,
-    /// Optional perpetual index/mark sources served as `<symbol>@markPrice`.
+    /// Optional index/mark sources (perpetual, delivery or external spot
+    /// references) served as `<symbol>@markPrice`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mark_sources: Vec<MarketDataMarkSource>,
     /// Optional options mark/index projection served as
@@ -1099,15 +1165,15 @@ fn default_discovery_quorum() -> String {
     "all".to_string()
 }
 
-/// One perpetual mark source polled by the market-data service.
+/// One mark/index source polled by the market-data service.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketDataMarkSource {
-    /// Local stream symbol, e.g. `btcusdt-perp`.
+    /// Local stream symbol, e.g. `btcusdt-perp` or `spyiusd`.
     pub symbol: String,
-    /// Perp-ledger instrument id used by `/v1/mark/<instrument>`.
+    /// Source instrument id used by `/v1/mark/<instrument>`.
     pub instrument: u32,
-    /// Base URL of the `perp-mark` service, e.g. `http://perp-mark:7300`.
+    /// Base URL of the mark service, e.g. `http://perp-mark:7300`.
     /// Empty when the source is NATS-only.
     #[serde(default)]
     pub url: String,
@@ -3939,7 +4005,10 @@ pub fn is_multicast_ipv4(host: &str) -> bool {
 /// manager, the operator and `/read symbol_config` comparisons in tests agree without pulling
 /// in a hashing dependency.
 pub fn config_fingerprint(spec: &TradingSymbolSpec) -> String {
-    fingerprint(spec)
+    // Market hours are an order-system admission/display policy, not engine
+    // symbol configuration. Editing the calendar must not schedule a
+    // ConfigureSymbol write or change the engine's config hash.
+    fingerprint(&spec.engine_config())
 }
 
 /// Non-cryptographic FNV-1a fingerprint of any serializable value.
